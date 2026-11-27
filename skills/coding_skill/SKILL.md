@@ -5,7 +5,7 @@ description: PySpark and data engineering coding conventions and reusable patter
 
 # Coding Skill (PySpark / Data Engineering)
 
-Guidance for writing and reviewing code in the **nov26_toolbox** repo. For database schema work (tables, views, keys, constraints), read the `database_skill` instead.
+Guidance for writing and reviewing code in the **nov26_toolbox** repo. For database schema work (tables, views, keys, constraints), read the `database_skill` instead. For general (non-Spark) Python conventions read `python_coding_skill`; for interview-style exercises start from `interview_workflow_skill`.
 
 ## When to use
 
@@ -31,7 +31,7 @@ Guidance for writing and reviewing code in the **nov26_toolbox** repo. For datab
 
 ## Reusable patterns
 
-As the toolbox grows, add short, concrete snippets under `coding_skill/patterns/` and link them here, e.g.:
+For general algorithm templates see `algorithms_skill` (its "Scaling an algorithm" section maps them to Spark equivalents). As the toolbox grows, add short, concrete PySpark snippets under `coding_skill/patterns/` and link them here, e.g.:
 
 * `patterns/dedup.md` — drop duplicates by key keeping latest row
 * `patterns/incremental-load.md` — incremental read with partition filters

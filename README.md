@@ -7,34 +7,29 @@ Assistant skills live under [`skills/`](skills/), one folder per skill (each wit
 
 ### General coding / interview
 
-* [`skills/michele_pref`](skills/michele_pref/SKILL.md) — **personal preferences (take priority).** Soft skills, default stack (Databricks SQL on serverless, then PySpark), join defaults (LEFT from A to B on the FK, otherwise on same-named columns), and the dataset-first workflow: ask for keys, DDL with comments/PK/FK, constraint-respecting synthetic data, tests, then DataFrames. Worked example: POS retail `sales` + `stores`.
-* [`skills/interview_workflow_skill`](skills/interview_workflow_skill/SKILL.md) — **start here.** The live-interview loop: clarify → examples → approach & complexity → API → implement → test → extensions; time budget and senior-level signals.
+* [`skills/michele_pref`](skills/michele_pref/SKILL.md) — **personal preferences, fast path (take priority).** When given a schema, output the DDL immediately (comments, PK, FK with the same column name, NOT NULL; keys inferred and marked `-- assumed`), then ask whether to insert synthetic data. Agile loop in the current notebook (write cell → user runs → fix → redo). No files, no file searches, no tests or checks unless asked. Also covers join defaults (LEFT from A to B on the FK, otherwise on same-named columns) and communication style.
+* [`skills/interview_workflow_skill`](skills/interview_workflow_skill/SKILL.md) — **start here.** The live-interview loop: clarify → examples → approach & complexity → API → implement → try & fix iteratively → extensions; time budget and senior-level signals.
 * [`skills/algorithms_skill`](skills/algorithms_skill/SKILL.md) — pattern recognition table (problem signal → pattern → target complexity) with tested templates in [`patterns.py`](skills/algorithms_skill/patterns.py).
 * [`skills/design_coding_skill`](skills/design_coding_skill/SKILL.md) — design-in-code problems (transactional / versioned KV stores, snapshot iterators, LRU+TTL, rate limiters, blocking queue, CIDR firewall, consistent hashing) with tested implementations in [`reference_designs.py`](skills/design_coding_skill/reference_designs.py), plus the architect extension checklist (concurrency, durability, MVCC, distribution).
-* [`skills/python_coding_skill`](skills/python_coding_skill/SKILL.md) — general Python conventions: style, dataclasses/enums, stdlib toolbox, error handling, notebook-friendly testing.
+* [`skills/python_coding_skill`](skills/python_coding_skill/SKILL.md) — general Python conventions: style, dataclasses/enums, stdlib toolbox, error handling, notebook-friendly testing when asked.
 
 ### Databricks project conventions
 
-* [`skills/database_skill`](skills/database_skill/SKILL.md) — database schema conventions: declarative SQL, table/view creation scripts in `db_creation/`, commented fields, natural primary/foreign keys as explicit constraints, and key-integrity unit tests in `test/`.
+* [`skills/database_skill`](skills/database_skill/SKILL.md) — database schema conventions: DDL in notebook cells (no `.sql` files), declarative SQL, commented fields, natural primary/foreign keys as explicit constraints; key checks only when asked.
 * [`skills/coding_skill`](skills/coding_skill/SKILL.md) — PySpark / data engineering coding conventions: Spark-native transformations, composable pure helpers, and reusable `patterns/`.
 
-## POS retail exercise dataset
+## Working mode
 
-`stores` (500) + `sales` (~1M lines) for the `nov26_experiments.nov26_main` schema:
-DDL in [`db_creation/`](db_creation/), synthetic data in [`synthetic_data/`](synthetic_data/), tests in [`test/`](test/).
-Run everything end to end with [`notebooks/pos_retail_setup.py`](notebooks/pos_retail_setup.py) on serverless.
-If Unity Catalog writes aren't available, use [`synthetic_data/pos_retail_dataframes.py`](synthetic_data/pos_retail_dataframes.py), which builds the same rows in memory.
+One notebook per session. Genie Code writes cells; the user decides what runs and when. Skills never create auxiliary `.sql`/`.py` files and never run code from files (`%run`, file-reading helpers).
 
-## Verifying the reference code
+## Maintaining the reference code
 
-The reference modules are standard-library only and self-testing:
+`patterns.py` and `reference_designs.py` are reference material the skills point to, not code to execute in a session. When editing them, re-check locally (standard library only):
 
 ```bash
 python skills/algorithms_skill/patterns.py              # -> all pattern tests passed
 python skills/design_coding_skill/reference_designs.py  # -> all design tests passed
 ```
-
-In Databricks, open either file in the Git folder and run it in a notebook cell (or `%run` it) — same output.
 
 ## Using these skills in Databricks Genie Code
 

@@ -5,7 +5,7 @@ description: Catalogue of algorithm and data-structure patterns for coding inter
 
 # Algorithms Skill
 
-Pattern recognition first, code second. Once the pattern is named, adapt the matching template from [`patterns.py`](patterns.py) — every template there is standard-library only and covered by self-tests (`python patterns.py`, or run the file in a notebook cell, prints `all pattern tests passed`).
+Pattern recognition first, code second. Once the pattern is named, write the solution directly in a notebook cell, adapting the matching template from [`patterns.py`](patterns.py). The templates are standard-library only and self-tested. Use them as reference only: never `%run` or import the file, and never execute cells. The user runs them.
 
 Follow the process in `interview_workflow_skill`; code style in `python_coding_skill`.
 

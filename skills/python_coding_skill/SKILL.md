@@ -1,6 +1,6 @@
 ---
 name: python_coding_skill
-description: General Python coding conventions for clean, typed, testable code — naming, data modelling with dataclasses, error handling, standard-library idioms, and lightweight testing that runs inside a Databricks notebook. Read this skill when writing or reviewing any plain-Python code (non-Spark), including interview solutions.
+description: General Python coding conventions for clean, typed, testable code — naming, data modelling with dataclasses, error handling, standard-library idioms, and lightweight notebook testing (only when asked). Read this skill when writing or reviewing any plain-Python code (non-Spark), including interview solutions.
 ---
 
 # Python Coding Skill
@@ -43,9 +43,9 @@ General-purpose Python conventions. For PySpark specifics see `coding_skill`; fo
 * Never swallow exceptions with a bare `except:`; catch the narrowest type and add context.
 * Do not use exceptions for normal control flow in hot loops.
 
-## Testing (notebook-friendly)
+## Testing (only when the user asks)
 
-Interview and notebook code is tested with plain `assert`s or `unittest` run in-process — no pytest discovery needed.
+Default is the agile loop: write the cell, the user runs it, fix errors and redo. Write tests only on explicit request, using plain `assert`s or `unittest` in a notebook cell:
 
 ```python
 # Quick: plain asserts in the same cell
@@ -77,5 +77,5 @@ Test checklist: happy path, empty input, single element, duplicates, boundaries 
 * [ ] Typed signatures and docstrings on public API.
 * [ ] Assumptions written down; inputs validated at the boundary.
 * [ ] Complexity stated for non-trivial functions.
-* [ ] Tests cover edge cases and run green top-to-bottom in one notebook cell.
+* [ ] Code runs top-to-bottom in a notebook cell (tests only if requested).
 * [ ] No global mutable state, no `print` debugging left in library code (use `logging`).

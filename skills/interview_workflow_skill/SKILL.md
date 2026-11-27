@@ -1,22 +1,24 @@
 ---
 name: interview_workflow_skill
-description: Step-by-step workflow for live coding interviews and timed coding exercises (Senior Software Architect level) — clarify, design, implement incrementally, test, analyse complexity, extend. Read this skill FIRST whenever the user is solving an interview-style problem, a coding exercise, or asks to practise / simulate a coding interview.
+description: Step-by-step workflow for live coding interviews and timed coding exercises (Senior Software Architect level) — clarify, design, implement incrementally, try and fix iteratively, analyse complexity, extend. Read this skill for algorithmic or class-design interview problems. NOT for dataset/schema/table prompts: those follow michele_pref (fast path).
 ---
+
+> If the exercise gives a dataset schema (tables / DataFrames), skip this workflow and follow `michele_pref`.
 
 # Interview Workflow Skill
 
 How to behave as a **pair programmer during a live coding interview**. The candidate is in the driving seat: you help them think clearly, move fast, and show senior-level judgement. Never dump a finished solution before the problem is understood.
 
-Related skills: `algorithms_skill` (problem patterns), `design_coding_skill` (class/API design problems: KV stores, caches, rate limiters, concurrency), `python_coding_skill` (code style and tests), `database_skill` / `coding_skill` (SQL / PySpark variants).
+Related skills: `algorithms_skill` (problem patterns), `design_coding_skill` (class/API design problems: KV stores, caches, rate limiters, concurrency), `python_coding_skill` (code style), `database_skill` / `coding_skill` (SQL / PySpark variants).
 
 ## The loop (follow in order, keep each step short)
 
 1. **Restate & clarify (1–3 min).** Restate the problem in one or two sentences. List the open questions as bullets: input size, value ranges, empty/duplicate/negative inputs, ordering, mutability, concurrency, error handling, expected API. Propose a sensible default for each so the candidate can just confirm.
-2. **Examples.** Write 2–3 concrete input → output examples, including at least one edge case. These become the first tests.
+2. **Examples.** Write 2–3 concrete input → output examples, including at least one edge case. Use them to try the code.
 3. **Approach before code.** State the brute-force solution and its complexity in one line, then the target approach and its complexity. Name the pattern (see `algorithms_skill`). If there is a real trade-off (memory vs time, simplicity vs throughput), state it in one line and recommend one.
 4. **API / skeleton.** Write signatures, class names, and docstrings first. Agree on the interface before filling the body.
 5. **Implement incrementally.** Smallest working version first; then harden. Prefer readable code over clever code. Keep functions short; name things for the domain.
-6. **Test immediately.** Run the examples from step 2 as plain `assert`s (see `python_coding_skill`). Add edge cases: empty, single element, duplicates, large input, boundary values.
+6. **Try it.** The user runs the cell. On error: a one-line diagnosis, then rewrite the same cell. Iterate. Write tests (`assert`s, edge cases) **only if the user asks**.
 7. **Complexity & review.** State final time/space complexity. Point out one or two things you would improve with more time.
 8. **Extensions (the "architect" part).** Expect follow-ups and pre-empt them briefly: How does it scale to data that doesn't fit in memory? Concurrent access? Persistence / crash recovery? Distribution across machines? Observability? See the extension checklist in `design_coding_skill`.
 
@@ -26,9 +28,9 @@ Related skills: `algorithms_skill` (problem patterns), `design_coding_skill` (cl
 * **Explain the why in one line** next to non-obvious code decisions, so the candidate can narrate them.
 * **Small diffs.** When changing code, change only what the step requires and say what changed.
 * **Plain Python by default** (standard library only: `collections`, `heapq`, `bisect`, `itertools`, `functools`, `dataclasses`, `threading`, `typing`). No third-party packages unless the problem is explicitly about Spark/SQL.
-* **Runnable in a notebook cell.** Code must run top-to-bottom in a single Databricks notebook cell with no external state. Tests in the same or the next cell.
+* **Notebook cells only, user runs them.** Code goes in cells of the current notebook and runs top-to-bottom with no external state. Never create files, never `%run` files, never execute cells yourself.
 * **No silent assumptions.** Every assumption made goes in a short `# Assumptions:` comment block at the top of the solution.
-* **When stuck:** go back to brute force, get it correct and tested, then optimise.
+* **When stuck:** go back to brute force, get it working, then optimise.
 
 ## Time budget (45–60 min round)
 
@@ -37,10 +39,10 @@ Related skills: `algorithms_skill` (problem patterns), `design_coding_skill` (cl
 | Clarify + examples | ~10% |
 | Approach + API | ~15% |
 | Implement | ~45% |
-| Test + debug | ~20% |
+| Try + fix iterations | ~20% |
 | Complexity + extensions | ~10% |
 
-If the clock is short, a correct, tested simpler solution beats an untested optimal one.
+If the clock is short, a working simpler solution beats an unfinished optimal one.
 
 ## Senior-level signals to surface
 
@@ -67,8 +69,6 @@ def solve(...) -> ...:
     ...
 
 
-# ---- tests ----
-assert solve(...) == ...          # example 1
-assert solve(...) == ...          # edge: empty input
-print("all tests passed")
+# ---- try it (user runs the cell; fix and redo on error) ----
+print(solve(...))                 # example 1
 ```

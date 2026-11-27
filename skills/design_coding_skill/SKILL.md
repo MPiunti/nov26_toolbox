@@ -7,7 +7,7 @@ description: Object-oriented / low-level design in code for senior and architect
 
 For "implement a component" problems the interviewer grades **API design, invariants, correctness under sequences of operations, and how you reason about scale** — more than raw algorithmic cleverness.
 
-Tested reference implementations live in [`reference_designs.py`](reference_designs.py) (`python reference_designs.py` → `all design tests passed`). Adapt them; don't paste blindly — rebuild the solution step by step with the candidate following `interview_workflow_skill`.
+Tested reference implementations live in [`reference_designs.py`](reference_designs.py). Use them as reference only: never `%run` or import the file. Rebuild the solution step by step in notebook cells with the candidate (see `interview_workflow_skill`). The user runs the cells.
 
 ## Approach for any design-in-code problem
 
@@ -15,7 +15,7 @@ Tested reference implementations live in [`reference_designs.py`](reference_desi
 2. **Data model + invariants.** Choose the core structures and write the invariant down as a comment (`# Invariant: keys in _items are ordered least- to most-recently used`).
 3. **Complexity per operation.** State it in a table; the interviewer will ask.
 4. **Implement the single-threaded version**, with injected clock (`clock: Callable[[], float] = time.monotonic`).
-5. **Test sequences of operations**, not single calls — state bugs appear across calls.
+5. **Try a sequence of operations** in the next cell (state bugs appear across calls). The user runs it; fix and redo. Formal tests only if asked.
 6. **Then harden:** thread safety, memory bounds, persistence, distribution (checklist below).
 
 ## Problem catalogue

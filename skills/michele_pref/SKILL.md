@@ -101,6 +101,16 @@ WHERE t.store_id IS NULL;
 
 "Join A and B" means **`A LEFT JOIN B USING (<FK columns>)`**. If there is no FK, use **all the columns with the same name** in A and B. Say the keys in one line. In PySpark: `a.join(b, on=[...], how="left")`, and `F.broadcast(b)` if b is small.
 
+## Code style in cells
+
+* Decompose plain and step by step: read → join → enrich → aggregate → window → final select. One logical step per block, each with a one-line `#` comment saying what it does.
+* When a choice avoids a shuffle or fixes skew, use it and mark it with a one-line `# perf:` comment so the intent is visible. Examples:
+  * `# perf: broadcast small dim — big side never shuffles`
+  * `# perf: aggregate before window — bounds partition size`
+  * `# perf: salt the hot key — spreads skewed join/group partitions`
+  * `# perf: two-stage countDistinct — bounds memory on hot groups`
+* Steps that still shuffle (groupBy, window) keep their plain step comment; no extra notes unless the user asks.
+
 ## Communication
 
 * I drive; you propose. Short sentences, bullets, small code blocks.

@@ -104,6 +104,7 @@ WHERE t.store_id IS NULL;
 ## Code style in cells
 
 * Decompose plain and step by step: read → join → enrich → aggregate → window → final select. One logical step per block, each with a one-line `#` comment saying what it does.
+* State the grain explicitly: every table read, join, or aggregation gets a `# grain:` comment saying what one row represents, e.g. `# grain: one row per transaction line`, `# grain: one row per country/day`. For joins and aggregations, comment the **output** grain.
 * When a choice avoids a shuffle or fixes skew, use it and mark it with a one-line `# perf:` comment so the intent is visible. Examples:
   * `# perf: broadcast small dim — big side never shuffles`
   * `# perf: aggregate before window — bounds partition size`

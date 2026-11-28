@@ -1,74 +1,106 @@
 ---
 name: michele_pref
-description: Michele's interview preferences — FAST PATH. When an exercise gives a dataset schema (tables or DataFrames, e.g. sales + stores), immediately write the Databricks SQL table definitions in a notebook cell (comments, PK, FK, NOT NULL), then ask whether to insert synthetic data. Agile loop in the current notebook only (write cell → user runs → fix error → redo); no files, no tests or checks unless asked. Also sets communication style and join defaults. Takes priority over all other skills.
+description: Michele's interview preferences — FAST PATH. One Databricks notebook per session in the project's notebooks/ folder (the default for coding sessions and tests; cells mix markdown, SQL and PySpark; Delta, serverless), SQL-first in small decomposable cells. Also used when the user asks to tune the skills. When an exercise gives tables or DataFrames, immediately write the table DDL (comments, PK, FK), then build synthetic data that contains realistic data issues (duplicates, PK clashes with the same timestamp, late data, nulls, missing attributes). Built-in functions only, idempotent, code only. Agile loop (write cell → user runs → fix → redo); tests only via the prompt's TEST section or on request. Takes priority over all other skills.
 ---
 
 # Michele's Interview Preferences (fast path)
 
 **Speed is the priority.** Schema given → table DDL on screen in **under 45 seconds**.
 
+## Operating context (always in effect)
+
+* **`notebooks/` is the default folder** for coding sessions and test notebooks: `notebooks/<exercise_name>`, one notebook per session. In a coding session this is the only file you create.
+* **Cells mix markdown, SQL and PySpark:** `%md` for a one-line section title, `%sql` for SQL steps, Python cells for PySpark.
+* **Delta tables, serverless compute**, location `nov26_experiments.nov26_main`.
+* **SQL first.** Use `%sql` cells whenever SQL can do the step; keep each query simple and decomposed. Use PySpark only for what SQL can't express simply.
+
+## Skill tuning (only when the user asks)
+
+When the user asks to adjust or tune the skills, read and edit the files under `skills/`. Keep each `SKILL.md` short, and keep its frontmatter `name` and `description` accurate. This is the only exception to the "no other files / don't read repo files" rules below.
+
+## Session prompt template (the user fills the `<...>`)
+
+```text
+## DATA
+<tables: name(cols) ~volume>
+## GOAL
+<output table(s) and grain>
+## TEST
+<edge cases: duplicate, late event, delete, tie, null>
+```
+
+* If `DATA` isn't in the prompt yet, wait for it. Never invent the tables.
+* Tables are usually created in the same session, with synthetic data generated on the fly.
+* `GOAL` defines the output table(s) and their grain. Name the grain in a `-- grain:` comment.
+
 ## Hard rules
 
-* **One notebook only.** Everything happens in the current notebook. Each step is a new cell: `%sql` for SQL, Python for PySpark.
-* **The user is in full control.** Write cells; **never execute code yourself**. The user decides what runs, and when.
-* **No auxiliary files.** Never create `.sql` / `.py` snippet files, folders or scripts.
-* **No external execution.** Never run code from files: no `%run`, no `spark.sql(open(...).read())`, no "run .sql file" helpers.
-* **Do not search, open or read repo files or existing scripts.** Write the code directly in the cell.
-* **No long reasoning.** No data-quality analysis, no constraint discussion, no plans before the DDL.
-* **No tests or checks unless asked.** Never generate unit tests, key checks or validation queries on your own.
+* **Built-in functions only.** No UDFs, no `collect()`, no `toPandas()`, no `.cache()`.
+* **Idempotent.** Re-running any cell must not change the result. Use `CREATE OR REPLACE`, `INSERT OVERWRITE`, `MERGE` on the PK, and deterministic data (hash-based, never `rand()`).
+* **Small, separate cells, one step per cell.**
+* **Output: code only, short comments, no explanations.** Assumptions go in `-- assumed` comments; error fixes in a `-- fix:` comment.
+* **The user is in full control.** Write cells; never execute code yourself.
+* **No other files, no external execution.** No `.sql`/`.py` snippet files, no `%run`, no reading SQL from files.
+* **Do not search, open or read repo files or existing scripts.**
+* **No long reasoning**, no plans before the DDL.
+* **Tests only when asked.** A `TEST` section in the prompt counts as asking. Otherwise no tests, checks or validation queries.
 * These rules override `database_skill`, `interview_workflow_skill` and the Databricks skills.
 
-## Agile loop (default way of working)
+## Agile loop
 
-1. Write the **smallest cell** that moves the task forward.
+1. Write the smallest cell that moves the task forward.
 2. The user runs it.
-3. If it fails, read the error, say what's wrong in **one line**, and **rewrite that same cell** with the fix. No new helper cells, no extra checks.
-4. If it works, write the next small cell.
-5. Repeat. Iterate fast; don't pre-validate.
+3. On error: rewrite **the same cell** with a `-- fix: <one line>` comment. No helper cells.
+4. On success: write the next cell, and repeat.
+
+## Known data issues (always assume they are present)
+
+| Issue | Default handling (SQL) |
+|---|---|
+| Duplicate rows / PK clash with the **same timestamp** (tie) | `QUALIFY row_number() OVER (PARTITION BY <pk> ORDER BY <ts> DESC, <business tie-break> DESC, xxhash64(<cols>) DESC) = 1` |
+| Late / out-of-order events | Order by event time, not arrival. In incremental `MERGE`, update only `WHEN MATCHED AND s.<ts> > t.<ts>` |
+| Deletes (`op = 'D'`) | Dedup first, then drop keys whose latest row is a delete (`MERGE ... WHEN MATCHED AND s.op = 'D' THEN DELETE`) |
+| Null key | Filter out (`WHERE <pk> IS NOT NULL`) |
+| Nulls / missing attributes | Keep them as `NULL` unless the GOAL says otherwise (`coalesce` default, or `last(col, true)` to carry the last value forward) |
 
 ## Step 1: table definitions, immediately
 
-Write **one `%sql` notebook cell** with every table. Parent tables come first. Don't run it.
+**One `%sql` cell** with every input table, parent tables first.
 
-* Location: `nov26_experiments.nov26_main` (say it in one line).
-* Each table: `CREATE OR REPLACE TABLE`, a `COMMENT` on the table and on every column, and `NOT NULL` on the key and mandatory columns.
-* `PRIMARY KEY`: the natural key.
+* Each table: `CREATE OR REPLACE TABLE`, a `COMMENT` on the table and on every column.
+* `PRIMARY KEY` on the natural key. **`NOT NULL` only on the PK columns.** Other columns stay nullable, because the raw data has nulls and missing attributes. PK and FK are informational (not enforced), so duplicate keys can still land.
 * `FOREIGN KEY`: the column has **the same name** as the referenced PK.
-* Keys not given? **Infer them and mark them `-- assumed`.** Don't stop to ask; confirm in the closing question.
+* Keys not given? Infer them and mark them `-- assumed`.
 * Types: IDs `BIGINT`/`INT`, money `DECIMAL(10,2)`, timestamps `TIMESTAMP`.
-
-Pattern (sales + stores):
 
 ```sql
 -- Target: nov26_experiments.nov26_main
 CREATE OR REPLACE TABLE nov26_experiments.nov26_main.stores (
   store_id   INT    NOT NULL COMMENT 'Store number, primary key',
-  region     STRING NOT NULL COMMENT 'Sales region',
-  store_name STRING NOT NULL COMMENT 'Store display name',
+  region     STRING          COMMENT 'Sales region',
+  store_name STRING          COMMENT 'Store display name',
   CONSTRAINT stores_pk PRIMARY KEY (store_id)
 ) COMMENT 'Store master, one row per store';
 
 CREATE OR REPLACE TABLE nov26_experiments.nov26_main.sales (
-  txn_id     BIGINT        NOT NULL COMMENT 'Transaction line id, primary key',              -- assumed
-  store_id   INT           NOT NULL COMMENT 'FK to stores.store_id',
-  product_id INT           NOT NULL COMMENT 'Product id (no product table, no FK)',
-  qty        INT           NOT NULL COMMENT 'Units sold',
-  unit_price DECIMAL(10,2) NOT NULL COMMENT 'Unit price',
-  txn_ts     TIMESTAMP     NOT NULL COMMENT 'Transaction timestamp (UTC)',
+  txn_id     BIGINT        NOT NULL COMMENT 'Transaction line id, primary key',  -- assumed
+  store_id   INT                    COMMENT 'FK to stores.store_id',
+  product_id INT                    COMMENT 'Product id (no product table, no FK)',
+  qty        INT                    COMMENT 'Units sold',
+  unit_price DECIMAL(10,2)          COMMENT 'Unit price',
+  txn_ts     TIMESTAMP              COMMENT 'Transaction timestamp (UTC)',
   CONSTRAINT sales_pk       PRIMARY KEY (txn_id),
   CONSTRAINT sales_store_fk FOREIGN KEY (store_id) REFERENCES nov26_experiments.nov26_main.stores (store_id)
-) COMMENT 'POS sales, one row per transaction line';
+) COMMENT 'POS sales (raw): one row per transaction line, may contain duplicates';
 ```
 
-If the table is rebuilt while a child table exists, drop the child first (`DROP TABLE IF EXISTS ...sales`).
-
-**Then stop and ask exactly one question:**
+To rebuild a parent while a child exists, drop the child first. Then ask one line:
 
 > Keys OK (PK `txn_id`, `stores.store_id`; FK `sales.store_id → stores.store_id`)? Should I insert synthetic data?
 
-## Step 2: only if the user says yes, synthetic data
+## Step 2: synthetic data with issues (if yes)
 
-Write one new cell. The user runs it. Parent first. PK from `range()`, FK values kept inside the parent's key range, attributes from `pmod(xxhash64(id, '<salt>'), n)`, so the data is deterministic and the constraints hold by construction.
+One cell per step, parent table first. PK from `range()`, attributes from `pmod(xxhash64(id, '<salt>'), n)`.
 
 ```sql
 INSERT OVERWRITE nov26_experiments.nov26_main.stores
@@ -76,45 +108,118 @@ SELECT CAST(id AS INT),
        element_at(array('North','South','East','West','Central'), CAST(pmod(xxhash64(id,'r'),5) + 1 AS INT)),
        concat('Store ', lpad(CAST(id AS STRING), 3, '0'))
 FROM range(1, 501);
+```
 
-INSERT OVERWRITE nov26_experiments.nov26_main.sales
-SELECT id,
-       CAST(1 + floor(500 * pow(pmod(xxhash64(id,'s'),1000000)/1000000.0, 2)) AS INT),  -- 1..500, skewed
-       CAST(1 + pmod(xxhash64(id,'p'), 2000) AS INT),
-       CAST(1 + pmod(xxhash64(id,'q'), 5) AS INT),
-       CAST(1.99 + pmod(xxhash64(id,'u'), 9800) / 100 AS DECIMAL(10,2)),
-       timestampadd(SECOND, CAST(pmod(xxhash64(id,'t'), 92*86400) AS INT), TIMESTAMP '2026-08-01')
+```sql
+-- grain: one row per transaction line (clean base, deterministic)
+CREATE OR REPLACE TEMP VIEW sales_base AS
+SELECT id AS txn_id,
+       CAST(1 + floor(500 * pow(pmod(xxhash64(id,'s'),1000000)/1000000.0, 2)) AS INT) AS store_id,  -- 1..500, skewed
+       CAST(1 + pmod(xxhash64(id,'p'), 2000) AS INT)                                 AS product_id,
+       CAST(1 + pmod(xxhash64(id,'q'), 5) AS INT)                                    AS qty,
+       CAST(1.99 + pmod(xxhash64(id,'u'), 9800) / 100 AS DECIMAL(10,2))              AS unit_price,
+       timestampadd(SECOND, CAST(pmod(xxhash64(id,'t'), 92*86400) AS INT), TIMESTAMP '2026-08-01') AS txn_ts
 FROM range(1, 1000001);
 ```
 
-**Only if the user explicitly asks for checks:** one query that must return all `PASS`:
+```sql
+-- inject known issues
+INSERT OVERWRITE nov26_experiments.nov26_main.sales
+SELECT txn_id,
+       IF(pmod(xxhash64(txn_id,'n1'), 500) = 0, NULL, store_id),   -- missing FK ~0.2%
+       product_id, qty,
+       IF(pmod(xxhash64(txn_id,'n2'), 200) = 0, NULL, unit_price), -- null attribute ~0.5%
+       txn_ts
+FROM sales_base
+UNION ALL
+SELECT txn_id, store_id, product_id, qty + 1, unit_price, txn_ts     -- PK clash, same ts ~1%
+FROM sales_base WHERE pmod(xxhash64(txn_id,'d'), 100) = 0
+UNION ALL
+SELECT txn_id, store_id, product_id, qty, unit_price, txn_ts - INTERVAL 2 DAYS  -- late, older version ~0.5%
+FROM sales_base WHERE pmod(xxhash64(txn_id,'l'), 200) = 0;
+```
+
+## Step 3: GOAL, decomposed
+
+Read the source through a temp view (`<table>_src`), so the same logic runs on the TEST rows and on the real table:
 
 ```sql
-SELECT 'pk_unique'  AS test, IF(count(*) = count(DISTINCT txn_id), 'PASS', 'FAIL') AS result FROM nov26_experiments.nov26_main.sales
-UNION ALL
-SELECT 'fk_orphans', IF(count(*) = 0, 'PASS', 'FAIL')
-FROM nov26_experiments.nov26_main.sales s LEFT JOIN nov26_experiments.nov26_main.stores t USING (store_id)
-WHERE t.store_id IS NULL;
+CREATE OR REPLACE TEMP VIEW sales_src AS SELECT * FROM nov26_experiments.nov26_main.sales;
+```
+
+```sql
+-- grain: one row per txn_id (latest version)
+CREATE OR REPLACE TEMP VIEW sales_latest AS
+SELECT * FROM sales_src
+WHERE txn_id IS NOT NULL
+QUALIFY row_number() OVER (PARTITION BY txn_id ORDER BY txn_ts DESC, qty DESC) = 1;  -- tie: higher qty wins (assumed)
+```
+
+Persist the output with a `CREATE OR REPLACE TABLE` (comments, PK) + `INSERT OVERWRITE ... SELECT`. For incremental loads use `MERGE`:
+
+```sql
+MERGE INTO <target> t USING <source_latest> s ON t.<pk> = s.<pk>
+WHEN MATCHED AND s.op = 'D'          THEN DELETE
+WHEN MATCHED AND s.<ts> > t.<ts>     THEN UPDATE SET *   -- late data never overwrites newer
+WHEN NOT MATCHED AND s.op <> 'D'     THEN INSERT *;
+```
+
+## TEST (when the prompt has a TEST section)
+
+1. A tiny inline input (**≤ 8 rows**) covering the requested edge cases, as `<table>_src`.
+2. Run the Step 3 cells unchanged.
+3. Show expected vs actual.
+
+```sql
+CREATE OR REPLACE TEMP VIEW sales_src AS SELECT * FROM VALUES
+  (1,    10,   2, TIMESTAMP'2026-09-01 11:00', 'U'),  -- newer version → kept
+  (1,    10,   5, TIMESTAMP'2026-09-01 09:00', 'U'),  -- late, older event → dropped
+  (2,    20,   1, TIMESTAMP'2026-09-01 10:00', 'U'),  -- tie: same key + ts
+  (2,    20,   3, TIMESTAMP'2026-09-01 10:00', 'U'),  -- tie winner (higher qty)
+  (3,    NULL, 1, TIMESTAMP'2026-09-01 09:00', 'U'),  -- null attribute → kept as NULL
+  (4,    30,   1, TIMESTAMP'2026-09-01 12:00', 'U'),
+  (4,    30,   1, TIMESTAMP'2026-09-01 13:00', 'D'),  -- delete is latest → key removed
+  (NULL, 40,   1, TIMESTAMP'2026-09-01 08:00', 'U')   -- null key → dropped
+AS t(txn_id, store_id, qty, txn_ts, op);
+```
+
+```sql
+CREATE OR REPLACE TEMP VIEW expected AS SELECT * FROM VALUES
+  (1, 10,   2, TIMESTAMP'2026-09-01 11:00'),
+  (2, 20,   3, TIMESTAMP'2026-09-01 10:00'),
+  (3, NULL, 1, TIMESTAMP'2026-09-01 09:00')
+AS t(txn_id, store_id, qty, txn_ts);
+
+CREATE OR REPLACE TEMP VIEW actual AS
+SELECT txn_id, store_id, qty, txn_ts FROM sales_latest WHERE op <> 'D';
+```
+
+```sql
+-- expected vs actual
+SELECT coalesce(e.txn_id, a.txn_id) AS txn_id,
+       struct(e.*) AS expected, struct(a.*) AS actual,
+       IF(struct(e.*) <=> struct(a.*), 'PASS', 'FAIL') AS result
+FROM expected e FULL OUTER JOIN actual a ON e.txn_id = a.txn_id
+ORDER BY txn_id;
 ```
 
 ## Join default
 
-"Join A and B" means **`A LEFT JOIN B USING (<FK columns>)`**. If there is no FK, use **all the columns with the same name** in A and B. Say the keys in one line. In PySpark: `a.join(b, on=[...], how="left")`, and `F.broadcast(b)` if b is small.
+"Join A and B" means **`A LEFT JOIN B USING (<FK columns>)`**. If there is no FK, use **all the columns with the same name** in A and B. Put the keys in a `-- join:` comment. In PySpark: `a.join(b, on=[...], how="left")`.
 
 ## Code style in cells
 
 * Decompose plain and step by step: read → join → enrich → aggregate → window → final select. One logical step per block, each with a one-line `#` comment saying what it does.
 * State the grain explicitly: every table read, join, or aggregation gets a `# grain:` comment saying what one row represents, e.g. `# grain: one row per transaction line`, `# grain: one row per country/day`. For joins and aggregations, comment the **output** grain.
 * When a choice avoids a shuffle or fixes skew, use it and mark it with a one-line `# perf:` comment so the intent is visible. Examples:
-  * `# perf: broadcast small dim — big side never shuffles`
+  * `# perf: broadcast small dim — big side never shuffles` (SQL: `SELECT /*+ BROADCAST(stores) */ ...`)
   * `# perf: aggregate before window — bounds partition size`
   * `# perf: salt the hot key — spreads skewed join/group partitions`
   * `# perf: two-stage countDistinct — bounds memory on hot groups`
 * Steps that still shuffle (groupBy, window) keep their plain step comment; no extra notes unless the user asks.
+* In `%sql` cells use `--` instead of `#` for these comments.
 
 ## Communication
 
-* I drive; you propose. Short sentences, bullets, small code blocks.
-* Write assumptions as `-- assumed` comments, not as prose.
-* When an error appears, explain it in one line and fix it.
-* Default stack: Databricks SQL on serverless, then PySpark (built-in functions, no `.cache()`).
+* I drive; you propose. Code only, short comments.
+* The only prose allowed is the one-line closing question after the DDL.

@@ -20,7 +20,11 @@ Assistant skills live under [`skills/`](skills/), one folder per skill (each wit
 
 ## Working mode
 
-One notebook per session. Genie Code writes cells; the user decides what runs and when. Skills never create auxiliary `.sql`/`.py` files and never run code from files (`%run`, file-reading helpers).
+* [`notebooks/`](notebooks/) is the default folder for coding sessions and test notebooks, one notebook per session. Cells mix markdown, SQL and PySpark (Delta, serverless, SQL-first).
+* Genie Code writes cells; the user decides what runs and when. In a session no auxiliary `.sql`/`.py` files are created, and no code is run from files (`%run`, file-reading helpers).
+* Genie Code can also adjust and tune the skills under [`skills/`](skills/) when asked.
+
+Repo layout: `skills/` (one folder per skill) and `notebooks/` (sessions and tests).
 
 ## Maintaining the reference code
 

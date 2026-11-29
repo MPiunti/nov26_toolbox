@@ -1,6 +1,6 @@
 ---
 name: michele_pref
-description: Michele's interview preferences — FAST PATH. One Databricks notebook per session, named by the user (default: the project's notebooks/ folder; cells mix markdown, SQL and PySpark; Delta, serverless), SQL-first in small decomposable cells. Also used when the user asks to tune the skills. When an exercise gives tables or DataFrames, immediately write the table DDL (comments, PK, FK), then build synthetic data that contains realistic data issues (duplicates, PK clashes with the same timestamp, late data, nulls, missing attributes). Built-in functions only, idempotent, code only. Agile loop (write cell → user runs → fix → redo); tests only via the prompt's TEST section or on request. Takes priority over all other skills, except review requests, which go to code_review_skill.
+description: Michele's interview preferences — FAST PATH. One Databricks notebook per session, named by the user (default: the project's notebooks/ folder; cells mix markdown, SQL and PySpark; Delta, serverless), SQL-first in small decomposable cells. Also used when the user asks to tune the skills. When an exercise gives tables or DataFrames, immediately write the table DDL (comments, PK, FK), then build synthetic data that contains realistic data issues (duplicates, PK clashes with the same timestamp, late data, nulls, missing attributes). Raw files/events follow the ingestion story, one layer at a time with a stop-and-ask: Volume + Auto Loader → bronze append-only idempotent by record hash → silver ordered MERGE with soft deletes → gold (materialized view). Built-in functions only, idempotent, code only. Agile loop (write cell → user runs → fix → redo); tests only via the prompt's TEST section or on request. Takes priority over all other skills, except review requests, which go to code_review_skill.
 ---
 
 # Michele's Interview Preferences (fast path)
@@ -63,11 +63,38 @@ When the user asks to adjust or tune the skills, read and edit the files under `
 
 | Issue | Default handling (SQL) |
 |---|---|
-| Duplicate rows / PK clash with the **same timestamp** (tie) | `QUALIFY row_number() OVER (PARTITION BY <pk> ORDER BY <ts> DESC, <business tie-break> DESC, xxhash64(<cols>) DESC) = 1` |
-| Late / out-of-order events | Order by event time, not arrival. In incremental `MERGE`, update only `WHEN MATCHED AND s.<ts> > t.<ts>` |
-| Deletes (`op = 'D'`) | Dedup first, then drop keys whose latest row is a delete (`MERGE ... WHEN MATCHED AND s.op = 'D' THEN DELETE`) |
-| Null key | Filter out (`WHERE <pk> IS NOT NULL`) |
+| Exact duplicates / replays (same raw record twice) | Bronze: insert-only `MERGE` on `_record_id = sha2(to_json(struct(<source cols>)), 256)` |
+| Several versions of one key / PK clash (tie) | `QUALIFY row_number() OVER (PARTITION BY <pk> ORDER BY <seq> DESC) = 1`. Order by the **source sequence** if one exists (`_commit_seq`, offset), else event ts. A tie rule is a **business decision**: `-- assumed`, and put it in the closing question |
+| Late / out-of-order events | Order by sequence/event time, never arrival. Every `MERGE` update is guarded: `WHEN MATCHED AND s.<seq> > t.<seq>` |
+| Deletes (`op = 'D'`) | **Soft delete** (tombstone): keep the row with `is_deleted = true` and its seq, so a late older event can't resurrect the key. Current view: `WHERE NOT is_deleted` |
+| Null key / failed checks | Route to `<table>_quarantine` with a `_reason`; never drop silently |
 | Nulls / missing attributes | Keep them as `NULL` unless the GOAL says otherwise (`coalesce` default, or `last(col, true)` to carry the last value forward) |
+
+## Ingestion story: raw files / events → gold (default design)
+
+Build it **one layer at a time**. After each layer, stop and ask one line: *"Bronze ready. Proceed with silver?"*, then *"Proceed with gold?"*.
+
+1. **Source.** Files in a **Volume**, read with Auto Loader; checkpoint and schema location in a Volume subfolder (`/Volumes/<cat>/<sch>/<vol>/_chk/<table>`). Explicit schema. Alternative when asked: Kafka / Event Hubs (`(topic, partition, offset)` is the record id). Auto Loader can't read `/Workspace/...`. Use `trigger(availableNow=True)`.
+2. **Bronze: append-only, idempotent by content.** Every record as it arrived (duplicates, late, deletes included) plus `_record_id`, `_ingest_ts`, `_source_file`. `foreachBatch` with an **insert-only `MERGE`** on `event_date` + `_record_id`, after `dropDuplicates(["_record_id"])` in the batch. A replay or a lost checkpoint can't duplicate. Never use `txnAppId`/`txnVersion` for this (batch ids restart after a checkpoint loss).
+3. **Silver: ordered, idempotent `MERGE`.** Stream from the bronze table, `foreachBatch`: dedup per key in the batch by sequence, guarded update `s.<seq> > t.<seq>`, soft deletes, current view `WHERE NOT is_deleted`. `NOT NULL` / `CHECK` constraints (enforced); PK/FK informational. Failing rows → quarantine.
+4. **Gold: from silver only (current view).** Name the grain, keep the filterable dimensions, left join dims + `coalesce(..., 'Unknown')`. Production target: **materialized view** (incremental only on serverless + row tracking on the source). Notebook fallback: `CREATE OR REPLACE TABLE ... AS SELECT` (idempotent full recompute). Business definitions (revenue on created vs paid, cancellations, timezone, ties) go in the closing question, not hardcoded.
+5. **Production note to say, not build:** the same silver rules = AUTO CDC in a Lakeflow pipeline (runs only as a pipeline update, not in a notebook cell); KPIs as UC metric views with AI/BI + Genie on top.
+
+```python
+# bronze: append-only, idempotent by content
+def append_bronze(batch_df, batch_id):
+    # grain: one row per raw record (exact duplicates collapse)
+    src = (batch_df
+        .withColumn("_record_id", F.sha2(F.to_json(F.struct(*SOURCE_COLS)), 256))
+        .withColumn("_ingest_ts", F.current_timestamp())
+        .withColumn("_source_file", F.col("_metadata.file_path"))
+        .withColumn("event_date", F.to_date("event_ts"))
+        .dropDuplicates(["_record_id"]))                 # MERGE doesn't dedup its own source
+    (DeltaTable.forName(spark, BRONZE).alias("t")
+        .merge(src.alias("s"), "t.event_date = s.event_date AND t._record_id = s._record_id")  # perf: prunes by date
+        .whenNotMatchedInsertAll()                        # insert-only
+        .execute())
+```
 
 ## Step 1: table definitions, immediately
 
@@ -165,9 +192,8 @@ Persist the output with a `CREATE OR REPLACE TABLE` (comments, PK) + `INSERT OVE
 
 ```sql
 MERGE INTO <target> t USING <source_latest> s ON t.<pk> = s.<pk>
-WHEN MATCHED AND s.op = 'D'          THEN DELETE
-WHEN MATCHED AND s.<ts> > t.<ts>     THEN UPDATE SET *   -- late data never overwrites newer
-WHEN NOT MATCHED AND s.op <> 'D'     THEN INSERT *;
+WHEN MATCHED AND s.<seq> > t.<seq> THEN UPDATE SET <cols>, is_deleted = (s.op = 'D')  -- newer wins, D included
+WHEN NOT MATCHED THEN INSERT (<pk>, <cols>, is_deleted) VALUES (s.<pk>, s.<cols>, s.op = 'D');  -- D kept as tombstone
 ```
 
 ## TEST (when the prompt has a TEST section)

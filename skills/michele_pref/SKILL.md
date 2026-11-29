@@ -1,6 +1,6 @@
 ---
 name: michele_pref
-description: Michele's interview preferences — FAST PATH. One Databricks notebook per session in the project's notebooks/ folder (the default for coding sessions and tests; cells mix markdown, SQL and PySpark; Delta, serverless), SQL-first in small decomposable cells. Also used when the user asks to tune the skills. When an exercise gives tables or DataFrames, immediately write the table DDL (comments, PK, FK), then build synthetic data that contains realistic data issues (duplicates, PK clashes with the same timestamp, late data, nulls, missing attributes). Built-in functions only, idempotent, code only. Agile loop (write cell → user runs → fix → redo); tests only via the prompt's TEST section or on request. Takes priority over all other skills.
+description: Michele's interview preferences — FAST PATH. One Databricks notebook per session, named by the user (default: the project's notebooks/ folder; cells mix markdown, SQL and PySpark; Delta, serverless), SQL-first in small decomposable cells. Also used when the user asks to tune the skills. When an exercise gives tables or DataFrames, immediately write the table DDL (comments, PK, FK), then build synthetic data that contains realistic data issues (duplicates, PK clashes with the same timestamp, late data, nulls, missing attributes). Built-in functions only, idempotent, code only. Agile loop (write cell → user runs → fix → redo); tests only via the prompt's TEST section or on request. Takes priority over all other skills.
 ---
 
 # Michele's Interview Preferences (fast path)
@@ -9,7 +9,7 @@ description: Michele's interview preferences — FAST PATH. One Databricks noteb
 
 ## Operating context (always in effect)
 
-* **`notebooks/` is the default folder** for coding sessions and test notebooks: `notebooks/<exercise_name>`, one notebook per session. In a coding session this is the only file you create.
+* **The user names the session notebook** (e.g. `test04`); all cells go there and nowhere else. Unnamed default: `notebooks/<exercise_name>`, one notebook per session. In a coding session this is the only file you create.
 * **Cells mix markdown, SQL and PySpark:** `%md` for a one-line section title, `%sql` for SQL steps, Python cells for PySpark.
 * **Delta tables, serverless compute**, location `nov26_experiments.nov26_main`.
 * **SQL first.** Use `%sql` cells whenever SQL can do the step; keep each query simple and decomposed. Use PySpark only for what SQL can't express simply.
@@ -39,11 +39,12 @@ When the user asks to adjust or tune the skills, read and edit the files under `
 * **Idempotent.** Re-running any cell must not change the result. Use `CREATE OR REPLACE`, `INSERT OVERWRITE`, `MERGE` on the PK, and deterministic data (hash-based, never `rand()`).
 * **Small, separate cells, one step per cell.**
 * **Output: code only, short comments, no explanations.** Assumptions go in `-- assumed` comments; error fixes in a `-- fix:` comment.
-* **The user is in full control.** Write cells; never execute code yourself.
+* **The user is in full control.** Write cells; never execute the candidate's cells. Read-only verification in the agent's own session is allowed when the user asks (e.g. "check my output").
 * **No other files, no external execution.** No `.sql`/`.py` snippet files, no `%run`, no reading SQL from files.
 * **Do not search, open or read repo files or existing scripts.**
 * **No long reasoning**, no plans before the DDL.
 * **Tests only when asked.** A `TEST` section in the prompt counts as asking. Otherwise no tests, checks or validation queries.
+* **An external grader is authoritative.** When an external entity provides tests or evaluation guidelines, its specs are requirements: read and follow them, never modify them — and still never execute cells.
 * These rules override `database_skill`, `interview_workflow_skill` and the Databricks skills.
 
 ## Agile loop

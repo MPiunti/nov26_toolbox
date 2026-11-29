@@ -29,6 +29,7 @@ Related skills: `algorithms_skill` (problem patterns), `design_coding_skill` (cl
 * **Small diffs.** When changing code, change only what the step requires and say what changed.
 * **Plain Python by default** (standard library only: `collections`, `heapq`, `bisect`, `itertools`, `functools`, `dataclasses`, `threading`, `typing`). No third-party packages unless the problem is explicitly about Spark/SQL.
 * **Notebook cells only, user runs them.** Code goes in cells of the current notebook and runs top-to-bottom with no external state. Never create files, never `%run` files, never execute cells yourself.
+* **External grader is authoritative.** If an external entity provides tests or evaluation guidelines, follow them as requirements and never modify them. The agent never executes the candidate's cells; read-only verification in the agent's own session is allowed when the user asks.
 * **No silent assumptions.** Every assumption made goes in a short `# Assumptions:` comment block at the top of the solution.
 * **When stuck:** go back to brute force, get it working, then optimise.
 

@@ -7,7 +7,13 @@ description: Structured data tests on the real tables, one layer at a time (raw 
 
 Checks that each layer is **resilient** to the known problems: duplicates, late events, null or missing keys, orphan foreign keys, closing events without an opening event, malformed values.
 
-**The user asks for one layer at a time.** Answer with **one `%sql` cell** for that layer, on screen in **≤ 45 seconds**. Max 10 checks per cell. Write the cell; the user runs it.
+**The user asks for one layer at a time.** Answer with **one `%sql` cell** for that layer, on screen in **≤ 45 seconds**. Max 10 checks per cell.
+
+## Before writing (always)
+
+* **Test only layers that exist now.** If the layer isn't built yet, say so in one line and stop. Never write tests "as a spec" against assumed table names.
+* **Use the real names:** read the notebook cells that create the layer and the layer below (tables, columns, keys, the generic `UNKNOWN` member).
+* **Dry-run, then hand over.** Test cells are read-only by construction, so run the cell once in your own session. On error, fix the same cell (`-- fix:`) and run it again. Hand it over only when it runs; if you couldn't run it, write `-- not run` at the top.
 
 ## Output shape (always)
 
@@ -18,22 +24,25 @@ Every check is one row: `test_id, check_name, expected, actual, result`. All che
 SELECT test_id, check_name, expected, actual,
        IF(actual <=> expected, 'PASSED', 'BROKEN') AS result
 FROM (
-  SELECT 'S1' AS test_id, 'PK unique' AS check_name,
-         CAST(0 AS BIGINT) AS expected,
-         (SELECT count(*) FROM (SELECT <pk> FROM <silver> GROUP BY <pk> HAVING count(*) > 1)) AS actual
+  SELECT 'S1', 'PK unique', 0,
+         (SELECT count(*) FROM (SELECT <pk> FROM <silver> GROUP BY <pk> HAVING count(*) > 1) x)
   UNION ALL
   SELECT 'S2', 'no NULL PK', 0,
          (SELECT count(*) FROM <silver> WHERE <pk> IS NULL)
   -- ... one SELECT per check
-)
+) AS t(test_id, check_name, expected, actual)   -- column list names every branch: no alias needed inside
 ORDER BY test_id;
 ```
 
 Rules:
 
+* **Always name the columns with the alias list** `AS t(test_id, check_name, expected, actual)`. Never rely on aliases in the first `UNION` branch.
+* **Every derived table in a subquery gets an alias** (`) x`).
+
 * **Simple and readable:** scalar subqueries, `GROUP BY ... HAVING`, `LEFT ANTI JOIN`, `max_by`. One idea per check; the `check_name` says what is protected.
 * **Expected is never hardcoded from the output.** It's `0`, a count recomputed **independently from the layer below**, or a count from the fixture manifest.
 * **Read-only.** Tests never modify the tables (the replay test's baseline table is the only exception).
+* **Null-safe anti-joins:** use `LEFT ANTI JOIN`, never `NOT IN (subquery)` (one NULL makes `NOT IN` return nothing).
 * Use the real table, key, sequence and event names of the session. Test mode may read the notebook cells that define them.
 * After a `BROKEN`, and only when asked ("show me S4"): one drill-down query listing the offending rows, `LIMIT 20`.
 
@@ -48,6 +57,15 @@ Rules:
 | `<open>` / `<close>` | opening / closing event types | `RIDE_START` / `RIDE_END` |
 | `<fk>` → `<dim>.<dim_pk>` | foreign key and dimension | `station_id` → `silver_stations.station_id` |
 | `<cols>` | business columns (no technical `_` columns) | `event_id, ride_id, ... device_seq` |
+
+## ANSI SQL (serverless runs with ANSI mode on)
+
+Overflows, bad casts and divisions by zero **raise errors** instead of returning NULL.
+
+* **Never sum hashes as `BIGINT`:** `sum(CAST(xxhash64(...) AS DECIMAL(38,0)))`.
+* Raw strings: `try_to_timestamp`, `try_cast`, `try_divide`, never plain `CAST` / `/`.
+* Counts are `BIGINT`; compare money as `DECIMAL`, never `DOUBLE`.
+* Don't suggest `spark.sql.ansi.enabled = false`: fix the query.
 
 ## Fixture manifest (from the synthetic-data phase)
 
@@ -140,18 +158,22 @@ Two cells around a re-run of the ingestion cell (same files; optionally after de
 -- before the replay: baseline
 CREATE OR REPLACE TABLE <schema>._test_baseline AS
 SELECT '<table>' AS tbl, count(*) AS n,
-       sum(xxhash64(to_json(struct(<cols>)))) AS checksum
+       sum(CAST(xxhash64(to_json(struct(<cols>))) AS DECIMAL(38,0))) AS checksum   -- ANSI: BIGINT sum overflows
 FROM <table>;
 ```
 
 ```sql
 -- after the replay
+WITH now AS (
+  SELECT count(*) AS n,
+         sum(CAST(xxhash64(to_json(struct(<cols>))) AS DECIMAL(38,0))) AS checksum
+  FROM <table>
+)
 SELECT 'B6' AS test_id, 'replay adds nothing' AS check_name,
-       struct(b.n, b.checksum) AS expected,
-       (SELECT struct(count(*) AS n, sum(xxhash64(to_json(struct(<cols>)))) AS checksum) FROM <table>) AS actual,
-       IF(struct(b.n, b.checksum) <=> (SELECT struct(count(*), sum(xxhash64(to_json(struct(<cols>))))) FROM <table>),
-          'PASSED', 'BROKEN') AS result
-FROM <schema>._test_baseline b WHERE b.tbl = '<table>';
+       struct(b.n, b.checksum) AS expected, struct(now.n, now.checksum) AS actual,
+       IF(b.n = now.n AND b.checksum = now.checksum, 'PASSED', 'BROKEN') AS result
+FROM <schema>._test_baseline b CROSS JOIN now
+WHERE b.tbl = '<table>';
 ```
 
 ## Saying it in the interview

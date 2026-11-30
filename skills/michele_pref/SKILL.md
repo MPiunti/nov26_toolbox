@@ -42,6 +42,8 @@ When the user asks to adjust or tune the skills, read and edit the files under `
 ## Hard rules
 
 * **Built-in functions only.** No UDFs, no `collect()`, no `toPandas()`, no `.cache()`.
+* **ANSI SQL is on (serverless).** Overflows and bad casts raise errors: `try_cast` / `try_to_timestamp` / `try_divide` on raw values; sum hashes as `DECIMAL(38,0)`; never disable ANSI.
+* **Build only what was asked.** No extra constraints, `PARTITIONED BY` or clustering the prompt didn't ask for. **Bronze has no PK.**
 * **Idempotent.** Re-running any cell must not change the result. Use `CREATE OR REPLACE`, `INSERT OVERWRITE`, `MERGE` on the PK, and deterministic data (hash-based, never `rand()`).
 * **Small, separate cells, one step per cell.**
 * **Output (build mode): code only, short comments, no explanations.** Assumptions go in `-- assumed` comments; error fixes in a `-- fix:` comment.
@@ -103,7 +105,9 @@ def append_bronze(batch_df, batch_id):
 **One `%sql` cell** with every input table, parent tables first.
 
 * Each table: `CREATE OR REPLACE TABLE`, a `COMMENT` on the table and on every column.
-* `PRIMARY KEY` on the natural key. **`NOT NULL` only on the PK columns.** Other columns stay nullable, because the raw data has nulls and missing attributes. PK and FK are informational (not enforced), so duplicate keys can still land.
+* **Event scenarios (raw JSON / events):** there is no input fact table. The raw files are the facts; Step 1 creates only the dimensions, and the fact table first appears in silver. Say this in one DDL comment.
+* **Orphan FK among the known issues:** the dimension gets its generic member (`0` / `'UNKNOWN'`) **in Step 2's data cell, from the start**, so silver never runs against a dimension without it.
+* `PRIMARY KEY` on the natural key of dimensions and silver tables (never bronze). **`NOT NULL` only on the PK columns.** Other columns stay nullable, because the raw data has nulls and missing attributes. PK and FK are informational (not enforced), so duplicate keys can still land.
 * `FOREIGN KEY`: the column has **the same name** as the referenced PK.
 * Keys not given? Infer them and mark them `-- assumed`.
 * Types: IDs `BIGINT`/`INT`, money `DECIMAL(10,2)`, timestamps `TIMESTAMP`.
@@ -129,7 +133,9 @@ CREATE OR REPLACE TABLE nov26_experiments.nov26_main.sales (
 ) COMMENT 'POS sales (raw): one row per transaction line, may contain duplicates';
 ```
 
-To rebuild a parent while a child exists, drop the child first. Then ask one line:
+To rebuild a parent while a child exists, drop the child first.
+
+**If the prompt's DATA already describes the synthetic data and its issues, don't stop here:** write Step 2 straight away (dimension data → raw generator → fixture manifest, one cell each), then ask one closing question. Otherwise ask one line:
 
 > Keys OK (PK `txn_id`, `stores.store_id`; FK `sales.store_id → stores.store_id`)? Should I insert synthetic data?
 

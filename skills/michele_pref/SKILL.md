@@ -1,6 +1,6 @@
 ---
 name: michele_pref
-description: Michele's interview preferences — FAST PATH. One Databricks notebook per session, named by the user (default: the project's notebooks/ folder; cells mix markdown, SQL and PySpark; Delta, serverless), SQL-first in small decomposable cells. Also used when the user asks to tune the skills. When an exercise gives tables or DataFrames, immediately write the table DDL (comments, PK, FK), then build synthetic data that contains realistic data issues (duplicates, PK clashes with the same timestamp, late data, nulls, missing attributes). Raw files/events follow the ingestion story, one layer at a time with a stop-and-ask: Volume + Auto Loader → bronze append-only idempotent by record hash → silver ordered MERGE with soft deletes → gold (materialized view). Built-in functions only, idempotent, code only. Agile loop (write cell → user runs → fix → redo); tests only via the prompt's TEST section or on request. Takes priority over all other skills, except review requests, which go to code_review_skill.
+description: Michele's interview preferences — FAST PATH. One Databricks notebook per session, named by the user (default: the project's notebooks/ folder; cells mix markdown, SQL and PySpark; Delta, serverless), SQL-first in small decomposable cells. Also used when the user asks to tune the skills. When an exercise gives tables or DataFrames, immediately write the table DDL (comments, PK, FK), then build synthetic data that contains realistic data issues (duplicates, PK clashes with the same timestamp, late data, nulls, missing attributes). Raw files/events follow the ingestion story, one layer at a time with a stop-and-ask: Volume + Auto Loader → bronze append-only idempotent by record hash → silver ordered MERGE with soft deletes → gold (materialized view). Built-in functions only, idempotent, code only. Agile loop (write cell → user runs → fix → redo); tests only via the prompt's TEST section or on request. Takes priority over all other skills, except review requests (→ code_review_skill) and data-test requests (→ data_test_skill).
 ---
 
 # Michele's Interview Preferences (fast path)
@@ -10,6 +10,7 @@ description: Michele's interview preferences — FAST PATH. One Databricks noteb
 ## Mode switch (decide in one glance)
 
 * **Review mode** — "what's wrong", "review", "find the problems", "explain this", "do you agree": follow `code_review_skill` (ranked table, short explanations allowed, Conf + Verify cells). Same speed target: first pass in ≤ 45 s.
+* **Test mode** — "check / test / validate <layer>" on the real tables: follow `data_test_skill` (one SQL cell of PASSED / BROKEN checks for that layer). Same speed target.
 * **Build mode** — everything else: this skill, code only.
 
 ## Operating context (always in effect)
@@ -48,7 +49,8 @@ When the user asks to adjust or tune the skills, read and edit the files under `
 * **No other files, no external execution.** No `.sql`/`.py` snippet files, no `%run`, no reading SQL from files.
 * **Do not search, open or read repo files or existing scripts.** Exception: in review mode, read the notebook cells under review.
 * **No long reasoning**, no plans before the DDL.
-* **Tests only when asked.** A `TEST` section in the prompt counts as asking. Otherwise no tests, checks or validation queries.
+* **Tests only when asked.** A `TEST` section in the prompt (unit test on inline rows, below) or a test-mode request (`data_test_skill`) counts as asking. Otherwise no tests, checks or validation queries.
+* **When generating synthetic data, also write the fixture manifest** (`test_fixture`: issue, expected_count) described in `data_test_skill`.
 * **An external grader is authoritative.** When an external entity provides tests or evaluation guidelines, its specs are requirements: read and follow them, never modify them — and still never execute cells.
 * These rules override `database_skill`, `interview_workflow_skill` and the Databricks skills.
 

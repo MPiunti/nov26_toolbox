@@ -22,7 +22,7 @@ Every check is one row: `test_id, check_name, expected, actual, result`. All che
 ```sql
 -- layer: SILVER — <silver table>
 SELECT test_id, check_name, expected, actual,
-       IF(actual <=> expected, 'PASSED', 'BROKEN') AS result
+       IF(actual == expected, 'PASSED', 'BROKEN') AS result   -- NULL on either side → BROKEN
 FROM (
   SELECT 'S1', 'PK unique', 0,
          (SELECT count(*) FROM (SELECT <pk> FROM <silver> GROUP BY <pk> HAVING count(*) > 1) x)
@@ -43,6 +43,7 @@ Rules:
 * **Expected is never hardcoded from the output.** It's `0`, a count recomputed **independently from the layer below**, or a count from the fixture manifest.
 * **Read-only.** Tests never modify the tables (the replay test's baseline table is the only exception).
 * **Null-safe anti-joins:** use `LEFT ANTI JOIN`, never `NOT IN (subquery)` (one NULL makes `NOT IN` return nothing).
+* **Equality is `==`**, never `<=>`. `==` returns NULL when a side is NULL, so wrap comparisons that can meet NULLs: `NOT coalesce(a == b, false)`.
 * Use the real table, key, sequence and event names of the session. Test mode may read the notebook cells that define them.
 * After a `BROKEN`, and only when asked ("show me S4"): one drill-down query listing the offending rows, `LIMIT 20`.
 
@@ -67,9 +68,9 @@ Overflows, bad casts and divisions by zero **raise errors** instead of returning
 * Counts are `BIGINT`; compare money as `DECIMAL`, never `DOUBLE`.
 * Don't suggest `spark.sql.ansi.enabled = false`: fix the query.
 
-## Fixture manifest (from the synthetic-data phase)
+## Fixture manifest (only when the user asks)
 
-When generating synthetic data, also write what was injected, with exact counts (the generator is deterministic, so it knows them):
+Only on request, write what the generator injected, with exact counts (the generator is deterministic, so it knows them). Without a manifest, "fixture" in the tables below means the count recomputed from the generator's rule, or `> 0`.
 
 ```sql
 CREATE OR REPLACE TABLE <schema>.test_fixture AS SELECT * FROM VALUES
@@ -97,13 +98,13 @@ Read with `read_files('<raw_path>', format => 'json')`. These test the **test da
 | R4 | malformed timestamps | `count_if(try_to_timestamp(event_ts) IS NULL AND event_ts IS NOT NULL)` | fixture `malformed_value` (or 0) |
 | R5 | closes without open present | distinct `<entity>` with `<close>` and no `<open>` (`LEFT ANTI JOIN`) | fixture `close_without_open` |
 
-Fixture lookup: `(SELECT expected_count FROM <schema>.test_fixture WHERE issue = 'null_key')`.
+Fixture lookup: `(SELECT expected_count FROM <schema>.test_fixture WHERE issue == 'null_key')`.
 
 ## RAW → BRONZE checks — append-only, complete, idempotent by content
 
 | id | check | actual | expected |
 |---|---|---|---|
-| B1 | nothing lost | raw rows `LEFT ANTI JOIN` bronze on every `<cols>` with `<=>` (null-safe) | 0 |
+| B1 | nothing lost | bronze `count(*)` | distinct raw content `count(DISTINCT to_json(struct(<cols>)))` (to_json: NULL columns are safe) |
 | B2 | no exact duplicate content | `count(*)` of groups by `to_json(struct(<cols>))` `HAVING count(*) > 1` | 0 |
 | B3 | dirty rows kept (bronze doesn't clean) | bronze rows with NULL `<pk>` | same count from raw |
 | B4 | re-sends kept (different id = different record) | bronze rows − distinct content without the id column | same count from raw |
@@ -133,7 +134,7 @@ SELECT 'S4', 'latest version wins (late events)', 0,
         FROM <silver> s
         JOIN (SELECT <pk>, max(<seq>) AS max_seq
               FROM <bronze> WHERE <pk> IS NOT NULL GROUP BY <pk>) b USING (<pk>)
-        WHERE s.<seq> <> b.max_seq)
+        WHERE NOT coalesce(s.<seq> == b.max_seq, false))   -- a NULL seq counts as wrong, not as passing
 ```
 
 ## SILVER → GOLD checks — grain, reconciliation, edge cases followed through
@@ -171,9 +172,9 @@ WITH now AS (
 )
 SELECT 'B6' AS test_id, 'replay adds nothing' AS check_name,
        struct(b.n, b.checksum) AS expected, struct(now.n, now.checksum) AS actual,
-       IF(b.n = now.n AND b.checksum = now.checksum, 'PASSED', 'BROKEN') AS result
+       IF(b.n == now.n AND b.checksum == now.checksum, 'PASSED', 'BROKEN') AS result
 FROM <schema>._test_baseline b CROSS JOIN now
-WHERE b.tbl = '<table>';
+WHERE b.tbl == '<table>';
 ```
 
 ## Saying it in the interview
